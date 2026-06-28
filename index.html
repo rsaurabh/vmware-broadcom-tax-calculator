@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VMW → AVGO Cost Basis Calculator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <h1>VMW → AVGO Cost Basis Calculator</h1>
+  <p class="subtitle">Broadcom acquisition of VMware · Closed 2023-11-22 · 10-for-1 split 2024-07-15</p>
+  <a href="prices.html" target="_blank" class="price-ref-link">⚙ VMW Price Reference →</a>
+</header>
+
+<div id="price-error" class="error-banner" style="display:none"></div>
+
+<main>
+
+  <!-- ── RSU LOTS ────────────────────────────────────────────────────── -->
+  <section class="form-section">
+    <h2>RSU Lots</h2>
+    <p class="hint">Vest date and share count from your eTrade account. Basis is auto-derived from
+      the VMW closing price at vest; use the basis override if you know the exact figure.</p>
+
+    <!-- Bulk Import -->
+    <details id="bulk-import-details" class="bulk-import">
+      <summary>⬆ Paste multiple RSU lots at once</summary>
+      <div class="bulk-import-body">
+        <p class="hint">One lot per line: <code>DD/MM/YYYY, shares</code>
+          — e.g. <code>15/03/2021, 100</code>. Election defaults to Prorated.
+          FMV is auto-derived from the price table.</p>
+        <textarea id="bulk-import-text" rows="6"
+          placeholder="15/03/2021, 100&#10;01/09/2022, 50&#10;20/12/2020, 75"></textarea>
+        <div class="form-actions">
+          <button id="bulk-import-btn" type="button" class="btn-primary">Import Lots</button>
+        </div>
+        <div id="bulk-import-errors" class="errors"></div>
+      </div>
+    </details>
+
+    <form id="rsu-form" class="lot-form">
+      <div class="form-row">
+        <label>Vest date (DD/MM/YYYY)
+          <div class="date-field" id="rsu-vest-date">
+            <input class="date-dd" maxlength="2" placeholder="DD" inputmode="numeric">
+            <span class="date-sep">/</span>
+            <input class="date-mm" maxlength="2" placeholder="MM" inputmode="numeric">
+            <span class="date-sep">/</span>
+            <input class="date-yyyy" maxlength="4" placeholder="YYYY" inputmode="numeric">
+          </div>
+        </label>
+        <label>Shares
+          <input id="rsu-shares" type="number" step="0.0001" min="0.0001" placeholder="e.g. 100" required>
+        </label>
+        <label>Election
+          <select id="rsu-election">
+            <option value="prorated">Prorated (default)</option>
+            <option value="stock">All stock</option>
+            <option value="cash">All cash</option>
+          </select>
+        </label>
+        <label title="Override proration cash fraction 0–1">Cash fraction (opt.)
+          <input id="rsu-cash-fraction" type="number" step="0.001" min="0" max="1" placeholder="0.479">
+        </label>
+        <label title="Override auto-derived cost basis (total, not per share)">Basis override $ (opt.)
+          <input id="rsu-basis-override" type="number" step="0.01" min="0" placeholder="auto from FMV">
+        </label>
+      </div>
+      <div class="form-actions">
+        <button id="rsu-submit-btn" type="submit" class="btn-primary">Add RSU Lot</button>
+        <button id="rsu-cancel-btn" type="button" class="btn-secondary" style="display:none">Cancel Edit</button>
+      </div>
+      <div id="rsu-errors" class="errors"></div>
+    </form>
+
+    <table class="lot-table">
+      <thead><tr>
+        <th>Vest Date</th><th>Shares</th><th>Election</th>
+        <th>FMV / Source</th><th>Adj. Basis</th><th>Actions</th>
+      </tr></thead>
+      <tbody id="rsu-tbody"></tbody>
+    </table>
+  </section>
+
+  <!-- ── ESPP LOTS ───────────────────────────────────────────────────── -->
+  <section class="form-section">
+    <h2>ESPP Lots</h2>
+    <p class="hint">FMV at offering and purchase are auto-filled from the price table when you enter
+      the dates. Purchase price (price paid) is optional — leave blank to auto-derive the 15%
+      lookback price.</p>
+
+    <form id="espp-form" class="lot-form">
+      <div class="form-row">
+        <label>Offering / grant date (DD/MM/YYYY)
+          <div class="date-field" id="espp-offering-date">
+            <input class="date-dd" maxlength="2" placeholder="DD" inputmode="numeric">
+            <span class="date-sep">/</span>
+            <input class="date-mm" maxlength="2" placeholder="MM" inputmode="numeric">
+            <span class="date-sep">/</span>
+            <input class="date-yyyy" maxlength="4" placeholder="YYYY" inputmode="numeric">
+          </div>
+        </label>
+        <label>Purchase date (DD/MM/YYYY)
+          <div class="date-field" id="espp-purchase-date">
+            <input class="date-dd" maxlength="2" placeholder="DD" inputmode="numeric">
+            <span class="date-sep">/</span>
+            <input class="date-mm" maxlength="2" placeholder="MM" inputmode="numeric">
+            <span class="date-sep">/</span>
+            <input class="date-yyyy" maxlength="4" placeholder="YYYY" inputmode="numeric">
+          </div>
+        </label>
+        <label>Shares
+          <input id="espp-shares" type="number" step="0.0001" min="0.0001" placeholder="e.g. 50" required>
+        </label>
+        <label title="Leave blank to auto-derive 15% lookback price">Purchase price / share (opt.)
+          <input id="espp-purchase-price" type="number" step="0.0001" min="0" placeholder="auto-derive">
+        </label>
+      </div>
+      <div class="form-row">
+        <label>FMV at offering ($ / VMW share)
+          <input id="espp-fmv-offering" type="number" step="0.01" min="0" placeholder="auto-filled" required>
+        </label>
+        <label>FMV at purchase ($ / VMW share)
+          <input id="espp-fmv-purchase" type="number" step="0.01" min="0" placeholder="auto-filled" required>
+        </label>
+        <label>Election
+          <select id="espp-election">
+            <option value="prorated">Prorated (default)</option>
+            <option value="stock">All stock</option>
+            <option value="cash">All cash</option>
+          </select>
+        </label>
+        <label title="Override proration cash fraction 0–1">Cash fraction (opt.)
+          <input id="espp-cash-fraction" type="number" step="0.001" min="0" max="1" placeholder="0.479">
+        </label>
+      </div>
+      <div class="form-actions">
+        <button id="espp-submit-btn" type="submit" class="btn-primary">Add ESPP Lot</button>
+        <button id="espp-cancel-btn" type="button" class="btn-secondary" style="display:none">Cancel Edit</button>
+      </div>
+      <div id="espp-errors" class="errors"></div>
+    </form>
+
+    <table class="lot-table">
+      <thead><tr>
+        <th>Offering Date</th><th>Purchase Date</th><th>Shares</th>
+        <th>Disposition</th><th>Price Paid / sh</th>
+        <th>Ordinary Income</th><th>Adj. Basis</th><th>Actions</th>
+      </tr></thead>
+      <tbody id="espp-tbody"></tbody>
+    </table>
+  </section>
+
+  <!-- ── RESULTS ─────────────────────────────────────────────────────── -->
+  <section id="results-section" class="results-section">
+    <p class="empty-msg">Add lots above to see results.</p>
+  </section>
+
+  <!-- ── SALE CALCULATOR ─────────────────────────────────────────────── -->
+  <section class="form-section sale-section">
+    <h2>Sell AVGO — Actual Gain</h2>
+    <p class="hint">What-if sale of your full AVGO position. Holding period is tacked from the
+      original VMW acquisition date (IRC §1223). Uses post-split share counts when sale date
+      ≥ 2024-07-15.</p>
+
+    <form id="sale-form" class="lot-form">
+      <div class="form-row">
+        <label>Sale date (DD/MM/YYYY)
+          <div class="date-field" id="sale-date">
+            <input class="date-dd" maxlength="2" placeholder="DD" inputmode="numeric">
+            <span class="date-sep">/</span>
+            <input class="date-mm" maxlength="2" placeholder="MM" inputmode="numeric">
+            <span class="date-sep">/</span>
+            <input class="date-yyyy" maxlength="4" placeholder="YYYY" inputmode="numeric">
+          </div>
+        </label>
+        <label>AVGO sale price ($ / share)
+          <input id="sale-price" type="number" step="0.01" min="0.01" placeholder="e.g. 185.00">
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn-primary">Calculate Sale Gain</button>
+        <button id="sale-clear-btn" type="button" class="btn-secondary">Clear</button>
+      </div>
+      <div id="sale-errors" class="errors"></div>
+    </form>
+
+    <div id="sale-results"></div>
+
+    <div class="export-row">
+      <button id="export-xls-btn" class="btn-export" disabled>⬇ Export XLS (CPA report)</button>
+      <button id="export-pdf-btn" class="btn-export" disabled>🖨 Export PDF (CPA report)</button>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <p>⚠ Engineering tool — not tax advice. Confirm all figures against IRS Form 8937 and a CPA.</p>
+    <p>Deal constants: $142.50 cash/VMW · 0.2520 AVGO/VMW · AVGO FMV $979.50 (Form 8937) ·
+       proration 47.9% cash / 52.1% stock · close 2023-11-22 · 10-for-1 split 2024-07-15 ·
+       Dell ROC $10.18 (2018) / $16.87 (2021). Source: hickeng/financial v0.1.8.</p>
+  </footer>
+
+</main>
+
+<script type="module" src="src/app.js"></script>
+
+<script>
+  // Enable export buttons once results are available
+  const observer = new MutationObserver(() => {
+    const hasResults = document.querySelector('#results-section table');
+    document.getElementById('export-xls-btn').disabled = !hasResults;
+    document.getElementById('export-pdf-btn').disabled = !hasResults;
+  });
+  observer.observe(document.getElementById('results-section'), { childList: true, subtree: true });
+</script>
+
+</body>
+</html>

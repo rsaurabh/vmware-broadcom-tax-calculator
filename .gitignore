@@ -1,0 +1,5 @@
+node_modules/
+.claude/
+Data/
+PROJECT_HANDOVER.md
+package-lock.json

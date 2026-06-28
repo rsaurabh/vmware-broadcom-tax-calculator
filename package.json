@@ -1,0 +1,19 @@
+{
+  "name": "vmw-avgo-calculator",
+  "version": "1.0.0",
+  "description": "VMW → AVGO cost basis calculator (Broadcom acquisition)",
+  "type": "module",
+  "scripts": {
+    "serve": "python3 -m http.server 8000",
+    "test": "node --experimental-vm-modules node_modules/.bin/jest"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0"
+  },
+  "jest": {
+    "moduleNameMapper": {
+      "^(\\.{1,2}/.*)\\.js$": "$1"
+    },
+    "transform": {}
+  }
+}
