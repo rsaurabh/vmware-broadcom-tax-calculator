@@ -1,5 +1,5 @@
 node_modules/
 .claude/
-Data/
+Data/historical_Data_Monthly.csv
 PROJECT_HANDOVER.md
 package-lock.json
