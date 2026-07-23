@@ -161,13 +161,14 @@
   <!-- ── SALE CALCULATOR ─────────────────────────────────────────────── -->
   <section class="form-section sale-section">
     <h2>Sell AVGO — Actual Gain</h2>
-    <p class="hint">What-if sale of your full AVGO position. Holding period is tacked from the
-      original VMW acquisition date (IRC §1223). Uses post-split share counts when sale date
-      ≥ 2024-07-15.</p>
+    <p class="hint">Set a default sale date/price below, or override per lot in the
+      "Sale Date / Price" column of the Results table above to sell each lot on a different
+      date. Holding period is tacked from the original VMW acquisition date (IRC §1223).
+      Post-split share counts are used when a lot's sale date ≥ 2024-07-15.</p>
 
     <form id="sale-form" class="lot-form">
       <div class="form-row">
-        <label>Sale date (DD/MM/YYYY)
+        <label>Default sale date (DD/MM/YYYY)
           <div class="date-field" id="sale-date">
             <input class="date-dd" maxlength="2" placeholder="DD" inputmode="numeric">
             <span class="date-sep">/</span>
@@ -176,13 +177,13 @@
             <input class="date-yyyy" maxlength="4" placeholder="YYYY" inputmode="numeric">
           </div>
         </label>
-        <label>AVGO sale price ($ / share)
+        <label>Default AVGO sale price ($ / share)
           <input id="sale-price" type="number" step="0.01" min="0.01" placeholder="e.g. 185.00">
         </label>
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn-primary">Calculate Sale Gain</button>
-        <button id="sale-clear-btn" type="button" class="btn-secondary">Clear</button>
+        <button type="submit" class="btn-primary">Set Default</button>
+        <button id="sale-clear-btn" type="button" class="btn-secondary">Clear Default</button>
       </div>
       <div id="sale-errors" class="errors"></div>
     </form>

@@ -252,6 +252,30 @@ main { max-width: 1400px; margin: 0 auto; padding: 16px; }
 /* Basis column highlights */
 .basis-roc { background: #ecfdf5 !important; }
 .basis-noroc { background: #fef9c3 !important; }
+
+/* Per-lot sale shares/date/price inputs in the Results table */
+.sale-input-cell { white-space: nowrap; }
+.sale-input-cell input {
+  display: block;
+  width: 100px;
+  padding: 2px 4px;
+  margin: 0 0 3px;
+  font-size: 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 3px;
+}
+.sale-input-cell input:last-child { margin-bottom: 0; }
+/* Segmented DD/MM/YYYY date field inside the per-lot sale cell */
+.sale-input-cell .date-field-compact {
+  width: 100px;
+  padding: 2px 4px;
+  margin: 0 0 3px;
+  justify-content: center;
+}
+.sale-input-cell .date-field-compact .date-dd,
+.sale-input-cell .date-field-compact .date-mm { width: 20px; font-size: 11px; }
+.sale-input-cell .date-field-compact .date-yyyy { width: 30px; font-size: 11px; }
+.sale-input-cell .date-field-compact .date-sep { font-size: 11px; }
 th.basis-roc { background: #d1fae5 !important; }
 th.basis-noroc { background: #fef08a !important; }
 

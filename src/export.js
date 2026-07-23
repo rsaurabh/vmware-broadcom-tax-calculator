@@ -74,30 +74,34 @@ function saleHtml(sale) {
   const rows = sale.perLot.map(r =>
     `<tr>
       <td>${r.type}</td><td>${r.acquisitionDate}</td>
-      <td>${sh(r.shares)}</td><td>${usd(r.proceeds)}</td>
+      <td>${r.saleDate}</td><td>${usd(r.salePrice)}</td>
+      <td>${r.partial ? `${sh(r.shares)} of ${sh(r.available)}` : sh(r.shares)}</td>
+      <td>${r.postSplit ? 'post-split' : 'pre-split'}</td>
+      <td>${usd(r.proceeds)}</td>
       <td>${usd(r.basis)}</td><td>${usd(r.gain)}</td>
       <td>${r.term === 'long' ? 'Long-term' : 'Short-term'}</td>
     </tr>`
   ).join('');
   return `
-    <h2>What-If Sale — AVGO @ ${usd(sale.salePrice)} on ${sale.saleDate}
-      ${sale.postSplit ? '(post-split shares)' : '(pre-split shares)'}</h2>
+    <h2>What-If Sale — per lot (AVGO)</h2>
     <table border="1" cellspacing="0" cellpadding="4">
       <thead><tr>
-        <th>Type</th><th>Acquisition</th><th>Shares</th><th>Proceeds</th>
+        <th>Type</th><th>Acquisition</th><th>Sale Date</th><th>AVGO Sale Price</th>
+        <th>AVGO Shares Sold</th><th>Split</th><th>Proceeds</th>
         <th>Basis (ROC-adj)</th><th>Gain/Loss</th><th>Term</th>
       </tr></thead>
       <tbody>${rows}</tbody>
       <tfoot><tr>
-        <th colspan="2">TOTAL</th>
+        <th colspan="4">TOTAL</th>
         <th>${sh(sale.totalShares)}</th>
+        <th></th>
         <th>${usd(sale.totalProceeds)}</th>
         <th>${usd(sale.totalBasis)}</th>
         <th>${usd(sale.totalGain)}</th>
         <th></th>
       </tr>
-      <tr><th colspan="6">Long-term gain</th><th>${usd(sale.longTermGain)}</th></tr>
-      <tr><th colspan="6">Short-term gain</th><th>${usd(sale.shortTermGain)}</th></tr>
+      <tr><th colspan="9">Long-term gain</th><th>${usd(sale.longTermGain)}</th></tr>
+      <tr><th colspan="9">Short-term gain</th><th>${usd(sale.shortTermGain)}</th></tr>
       </tfoot>
     </table>`;
 }

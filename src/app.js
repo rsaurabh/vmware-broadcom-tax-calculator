@@ -114,6 +114,66 @@ function initDateField(containerId, onComplete) {
 }
 
 /**
+ * Build a standalone segmented DD/MM/YYYY date field (same auto-advance
+ * behaviour as initDateField) that works on element references rather than an
+ * id — used for dynamically-created cells (e.g. per-lot sale date in Results).
+ * @param {string} [iso] initial YYYY-MM-DD value
+ * @param {Function} [onChange] called (with current ISO or '') whenever a segment changes
+ * @returns {{ container: HTMLElement, getValue: () => string }}
+ */
+function buildDateField(iso, onChange) {
+  const container = el('div', 'date-field date-field-compact');
+  const ddEl = document.createElement('input');
+  const mmEl = document.createElement('input');
+  const yyyyEl = document.createElement('input');
+  ddEl.className = 'date-dd'; ddEl.maxLength = 2; ddEl.placeholder = 'DD'; ddEl.inputMode = 'numeric';
+  mmEl.className = 'date-mm'; mmEl.maxLength = 2; mmEl.placeholder = 'MM'; mmEl.inputMode = 'numeric';
+  yyyyEl.className = 'date-yyyy'; yyyyEl.maxLength = 4; yyyyEl.placeholder = 'YYYY'; yyyyEl.inputMode = 'numeric';
+
+  if (iso) {
+    const [yyyy, mm, dd] = iso.split('-');
+    ddEl.value = dd || ''; mmEl.value = mm || ''; yyyyEl.value = yyyy || '';
+  }
+
+  function getValue() {
+    const dd = ddEl.value.padStart(2, '0');
+    const mm = mmEl.value.padStart(2, '0');
+    const yyyy = yyyyEl.value;
+    if (!ddEl.value || !mmEl.value || yyyy.length !== 4) return '';
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  function advanceOnFull(srcEl, nextEl, maxLen) {
+    srcEl.addEventListener('input', () => {
+      srcEl.value = srcEl.value.replace(/\D/g, '');
+      if (srcEl.value.length >= maxLen && nextEl) nextEl.focus();
+      if (onChange) onChange(getValue());
+    });
+    if (nextEl) {
+      nextEl.addEventListener('keydown', e => {
+        if (e.key === 'Backspace' && nextEl.value === '') srcEl.focus();
+      });
+    }
+  }
+  advanceOnFull(ddEl, mmEl, 2);
+  advanceOnFull(mmEl, yyyyEl, 2);
+  advanceOnFull(yyyyEl, null, 4);
+  ddEl.addEventListener('keydown', e => {
+    if ((e.key === '/' || e.key === '-') && ddEl.value.length > 0) { e.preventDefault(); mmEl.focus(); }
+  });
+  mmEl.addEventListener('keydown', e => {
+    if ((e.key === '/' || e.key === '-') && mmEl.value.length > 0) { e.preventDefault(); yyyyEl.focus(); }
+  });
+
+  container.appendChild(ddEl);
+  container.appendChild(el('span', 'date-sep', '/'));
+  container.appendChild(mmEl);
+  container.appendChild(el('span', 'date-sep', '/'));
+  container.appendChild(yyyyEl);
+  return { container, getValue };
+}
+
+/**
  * Read the ISO YYYY-MM-DD value from a date-field div.
  * @param {string} containerId
  * @returns {string} ISO date or ''
@@ -237,12 +297,26 @@ function recomputeAll() {
   const result = aggregatePortfolio(state.lots);
   state.lastResult = result;
   renderRsuTable(); renderEsppTable(); renderResults(result);
-  if (state.sale) {
-    const saleResult = computeSale(state.lots, result.perLot, state.sale.saleDate, state.sale.salePrice);
-    renderSaleResults({ ...saleResult, ...state.sale });
-  } else {
-    renderSaleResults(null);
-  }
+  const defaults = state.sale || {};
+  const saleResult = computeSale(state.lots, result.perLot, defaults.saleDate, defaults.salePrice);
+  renderSaleResults(saleResult.perLot.length > 0 ? saleResult : null);
+}
+
+/** Build the current sale computation on demand (used by export buttons). */
+function currentSaleResult() {
+  if (!state.lastResult) return null;
+  const defaults = state.sale || {};
+  const saleResult = computeSale(state.lots, state.lastResult.perLot, defaults.saleDate, defaults.salePrice);
+  return saleResult.perLot.length > 0 ? saleResult : null;
+}
+
+/**
+ * Recompute + re-render ONLY the sale-results panel. Used by per-lot sale
+ * inputs so editing them does not rebuild the Results table (which would
+ * destroy the inputs and lose partially-typed values).
+ */
+function refreshSaleOnly() {
+  renderSaleResults(currentSaleResult());
 }
 
 // ---------------------------------------------------------------------------
@@ -479,6 +553,63 @@ function actionsCell(lot) {
   return td;
 }
 
+/**
+ * Build the editable "Sell this lot (AVGO)" cell for a lot row in the Results table.
+ * Three inputs — AVGO shares to sell (blank = all), sale date, AVGO $/share.
+ * A per-lot override takes priority over the bulk "Sell AVGO" default at the
+ * bottom of the page. Edits update lot.sale and refresh ONLY the sale-results
+ * panel (not the whole Results table) so partially-typed values are never wiped.
+ * @param {object} lot
+ */
+function saleInputCell(lot) {
+  const td = el('td', 'sale-input-cell');
+  const s = lot.sale || {};
+
+  const sharesInput = document.createElement('input');
+  sharesInput.type = 'number';
+  sharesInput.step = '0.01';
+  sharesInput.min = '0';
+  sharesInput.placeholder = 'AVGO shs (all)';
+  sharesInput.title = 'AVGO shares to sell from this lot — leave blank to sell the whole lot';
+  sharesInput.className = 'sale-lot-shares';
+  if (s.sharesToSell != null) sharesInput.value = s.sharesToSell;
+
+  const dateField = buildDateField(s.saleDate, () => commit());
+
+  const priceInput = document.createElement('input');
+  priceInput.type = 'number';
+  priceInput.step = '0.01';
+  priceInput.min = '0';
+  priceInput.placeholder = 'AVGO $/sh';
+  priceInput.title = 'AVGO sale price per share for this lot';
+  priceInput.className = 'sale-lot-price';
+  if (s.salePrice != null) priceInput.value = s.salePrice;
+
+  function commit() {
+    const sale = {};
+    const iso = dateField.getValue();
+    if (iso) sale.saleDate = iso;
+    const price = parseFloat(priceInput.value);
+    if (!isNaN(price) && price > 0) sale.salePrice = price;
+    const shs = parseFloat(sharesInput.value);
+    if (!isNaN(shs) && shs > 0) sale.sharesToSell = shs;
+
+    if (Object.keys(sale).length === 0) delete lot.sale;
+    else lot.sale = sale;
+    refreshSaleOnly();
+  }
+
+  for (const input of [sharesInput, priceInput]) {
+    input.addEventListener('change', commit);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { commit(); input.blur(); } });
+  }
+
+  td.appendChild(sharesInput);
+  td.appendChild(dateField.container);
+  td.appendChild(priceInput);
+  return td;
+}
+
 // ---------------------------------------------------------------------------
 // Render tables
 // ---------------------------------------------------------------------------
@@ -560,6 +691,7 @@ function renderResults(result) {
     tr.appendChild(el('td', null, usd(r.avgoBasisPerShareNoRoc)));
     tr.appendChild(el('td', null, usd(r.avgoBasisPerSharePostSplitNoRoc)));
     tr.appendChild(el('td', r.recognizedGain > 0 ? 'warn' : null, usd(r.recognizedGain)));
+    tr.appendChild(saleInputCell(lot));
     return tr;
   });
 
@@ -574,6 +706,7 @@ function renderResults(result) {
       <th class="basis-noroc">Basis no-ROC<br><small>(broker 1099-B)</small></th>
       <th>$/sh pre</th><th>$/sh post</th>
       <th>Recognized Gain</th>
+      <th>Sell this lot<br><small>(AVGO shares · date · AVGO $/sh)</small></th>
     </tr></thead>
     <tbody id="results-tbody"></tbody>
     <tfoot><tr>
@@ -585,6 +718,7 @@ function renderResults(result) {
       <th class="basis-noroc">${usd(result.totalAvgoBasisNoRoc)}</th>
       <th></th><th></th>
       <th>${usd(result.totalRecognizedGain)}</th>
+      <th></th>
     </tr></tfoot>`;
 
   const tbody = table.querySelector('#results-tbody');
@@ -612,25 +746,32 @@ document.getElementById('sale-form').addEventListener('submit', e => {
   if (errors.length) { showErrors('sale-errors', errors); return; }
   if (!state.lastResult) { showErrors('sale-errors', ['Add lots first.']); return; }
 
+  // Sets the default applied to any lot without its own per-lot override
+  // (see the "Sale Date / Price" column in the Results table above).
   state.sale = { saleDate, salePrice };
-  const saleResult = computeSale(state.lots, state.lastResult.perLot, saleDate, salePrice);
-  renderSaleResults({ ...saleResult, saleDate, salePrice });
+  recomputeAll();
 });
 
 document.getElementById('sale-clear-btn').addEventListener('click', () => {
   state.sale = null;
-  renderSaleResults(null);
+  document.getElementById('sale-date') && clearDateValue('sale-date');
+  document.getElementById('sale-price').value = '';
+  recomputeAll();
 });
 
 function renderSaleResults(sale) {
   const div = document.getElementById('sale-results');
-  if (!sale) { div.innerHTML = ''; return; }
+  if (!sale) { div.innerHTML = '<p class="empty-msg">Set a sale date/price above (default, or per-lot in the Results table) to see gain.</p>'; return; }
 
   const rows = sale.perLot.map(r => {
     const tr = el('tr');
     tr.appendChild(el('td', null, r.type));
     tr.appendChild(el('td', null, r.acquisitionDate));
-    tr.appendChild(el('td', null, sh(r.shares)));
+    tr.appendChild(el('td', null, r.saleDate));
+    tr.appendChild(el('td', null, usd(r.salePrice)));
+    const sharesText = r.partial ? `${sh(r.shares)} of ${sh(r.available)}` : sh(r.shares);
+    tr.appendChild(el('td', r.partial ? 'warn' : null, sharesText));
+    tr.appendChild(el('td', null, r.postSplit ? 'post-split' : 'pre-split'));
     tr.appendChild(el('td', null, usd(r.proceeds)));
     tr.appendChild(el('td', null, usd(r.basis)));
     tr.appendChild(el('td', r.gain < 0 ? 'neg' : null, usd(r.gain)));
@@ -639,27 +780,28 @@ function renderSaleResults(sale) {
     return tr;
   });
 
-  const splitLabel = sale.postSplit ? '(post-split shares)' : '(pre-split shares)';
   div.innerHTML = `
-    <h3>Sale Results — AVGO @ ${usd(sale.salePrice)} on ${sale.saleDate} ${splitLabel}</h3>
+    <h3>Sale Results — per lot (AVGO)</h3>
     <table class="results-table">
       <thead><tr>
-        <th>Type</th><th>Acquisition</th><th>Shares</th><th>Proceeds</th>
+        <th>Type</th><th>Acquisition</th><th>Sale Date</th><th>AVGO Sale Price</th>
+        <th>AVGO Shares Sold</th><th>Split</th><th>Proceeds</th>
         <th>Basis (ROC-adj)</th><th>Gain/Loss</th><th>Term</th>
       </tr></thead>
       <tbody id="sale-tbody"></tbody>
       <tfoot>
         <tr>
-          <th colspan="2">TOTAL</th>
+          <th colspan="4">TOTAL</th>
           <th>${sh(sale.totalShares)}</th>
+          <th></th>
           <th>${usd(sale.totalProceeds)}</th>
           <th>${usd(sale.totalBasis)}</th>
           <th>${usd(sale.totalGain)}</th>
           <th></th>
         </tr>
-        <tr><th colspan="5">Long-term gain</th>
+        <tr><th colspan="8">Long-term gain</th>
             <th class="good">${usd(sale.longTermGain)}</th><th></th></tr>
-        <tr><th colspan="5">Short-term gain</th>
+        <tr><th colspan="8">Short-term gain</th>
             <th class="${sale.shortTermGain > 0 ? 'warn' : ''}">${usd(sale.shortTermGain)}</th><th></th></tr>
       </tfoot>
     </table>`;
@@ -675,19 +817,13 @@ function renderSaleResults(sale) {
 document.getElementById('export-xls-btn').addEventListener('click', () => {
   if (!state.lastResult) return;
   const stamp = new Date().toISOString().slice(0, 10);
-  const saleData = state.sale && state.lastResult
-    ? { ...computeSale(state.lots, state.lastResult.perLot, state.sale.saleDate, state.sale.salePrice), ...state.sale }
-    : null;
-  exportXls(state.lastResult, state.lots, stamp, saleData);
+  exportXls(state.lastResult, state.lots, stamp, currentSaleResult());
 });
 
 document.getElementById('export-pdf-btn').addEventListener('click', () => {
   if (!state.lastResult) return;
   const stamp = new Date().toISOString().slice(0, 10);
-  const saleData = state.sale && state.lastResult
-    ? { ...computeSale(state.lots, state.lastResult.perLot, state.sale.saleDate, state.sale.salePrice), ...state.sale }
-    : null;
-  exportPdf(state.lastResult, state.lots, stamp, saleData);
+  exportPdf(state.lastResult, state.lots, stamp, currentSaleResult());
 });
 
 // ---------------------------------------------------------------------------

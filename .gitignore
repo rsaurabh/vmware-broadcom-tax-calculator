@@ -3,3 +3,5 @@ node_modules/
 Data/historical_Data_Monthly.csv
 PROJECT_HANDOVER.md
 package-lock.json
+
+.DS_Store

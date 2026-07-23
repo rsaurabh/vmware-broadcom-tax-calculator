@@ -16,24 +16,47 @@ function addOneYear(isoDate) {
 }
 
 /**
- * Compute what-if sale gain for the full position.
+ * Compute what-if sale gain for the position. Each lot may carry its own
+ * {saleDate, salePrice, sharesToSell} override on `lot.sale`; lots without an
+ * override fall back to the shared defaultSaleDate/defaultSalePrice. A lot with
+ * neither a per-lot override nor a usable default is excluded (treated as unsold).
+ *
+ * Partial sales: `sharesToSell` (in AVGO shares, in the split basis that applies
+ * to the lot's sale date) may sell only part of a lot. Basis is prorated to the
+ * fraction of AVGO shares sold. Omitted/blank ⇒ the whole lot is sold.
+ *
  * AVGO shares inherit VMW holding period (IRC §1223).
  * Long-term if held > 1 year from issuanceDate to saleDate (anniversary itself is short-term).
  *
- * @param {Array<{type, issuanceDate, shares}>} lots
+ * @param {Array<{type, issuanceDate, shares, sale?: {saleDate, salePrice, sharesToSell}}>} lots
  * @param {Array} perLot - aggregatePortfolio().perLot results
- * @param {string} saleDate - YYYY-MM-DD
- * @param {number} salePrice - AVGO price per share
- * @returns {{ postSplit, perLot, totalShares, totalProceeds, totalBasis, totalGain,
+ * @param {string} [defaultSaleDate] - YYYY-MM-DD applied to lots without their own override
+ * @param {number} [defaultSalePrice] - AVGO price per share applied to lots without their own override
+ * @returns {{ perLot, totalShares, totalProceeds, totalBasis, totalGain,
  *             longTermGain, shortTermGain }}
  */
-export function computeSale(lots, perLot, saleDate, salePrice) {
-  const postSplit = saleDate >= DEAL.SPLIT.date;
+export function computeSale(lots, perLot, defaultSaleDate, defaultSalePrice) {
+  const lotResults = [];
 
-  const lotResults = lots.map((lot, i) => {
+  lots.forEach((lot, i) => {
+    const s = lot.sale || {};
+    const saleDate = s.saleDate || defaultSaleDate;
+    const salePrice = s.salePrice || defaultSalePrice;
+    if (!saleDate || !salePrice) return; // not sold — excluded from sale computation
+
     const r = perLot[i];
-    const shares = postSplit ? r.avgoSharesPostSplit : r.avgoShares;
-    const basis = r.avgoBasisTotal;
+    const postSplit = saleDate >= DEAL.SPLIT.date;
+    const available = postSplit ? r.avgoSharesPostSplit : r.avgoShares;
+
+    // Partial sale: clamp requested shares to what the lot holds; blank ⇒ sell all.
+    let shares = (s.sharesToSell != null && s.sharesToSell > 0)
+      ? Math.min(s.sharesToSell, available) : available;
+    shares = Math.round(shares * 100) / 100;
+    const partial = shares < available - 1e-9;
+
+    // Basis is prorated to the fraction of AVGO shares actually sold.
+    const fraction = available > 0 ? shares / available : 0;
+    const basis = Math.round(r.avgoBasisTotal * fraction * 100) / 100;
     const proceeds = Math.round(shares * salePrice * 100) / 100;
     const gain = Math.round((proceeds - basis) * 100) / 100;
 
@@ -41,15 +64,20 @@ export function computeSale(lots, perLot, saleDate, salePrice) {
     const ltBoundary = addOneYear(lot.issuanceDate);
     const term = saleDate > ltBoundary ? 'long' : 'short';
 
-    return {
+    lotResults.push({
       type: lot.type,
       acquisitionDate: lot.issuanceDate,
+      saleDate,
+      salePrice,
+      postSplit,
       shares,
+      available,
+      partial,
       proceeds,
       basis,
       gain,
       term,
-    };
+    });
   });
 
   const totalShares = Math.round(lotResults.reduce((s, r) => s + r.shares, 0) * 100) / 100;
@@ -60,6 +88,7 @@ export function computeSale(lots, perLot, saleDate, salePrice) {
     lotResults.filter(r => r.term === 'long').reduce((s, r) => s + r.gain, 0) * 100) / 100;
   const shortTermGain = Math.round(
     lotResults.filter(r => r.term === 'short').reduce((s, r) => s + r.gain, 0) * 100) / 100;
+  const postSplit = lotResults.length > 0 && lotResults.every(r => r.postSplit);
 
   return {
     postSplit,
